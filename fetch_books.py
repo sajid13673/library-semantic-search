@@ -51,3 +51,48 @@ if __name__ == "__main__":
         print("Author:", book["author"])
         print("Categories:", book["categories"])
         print("Summary:", book["summary"])
+
+def fetch_books_by_ids(book_ids):
+
+    if not book_ids:
+        return []
+
+    connection = get_connection()
+    cursor = connection.cursor(dictionary=True)
+
+    placeholders = ", ".join(["%s"] * len(book_ids))
+
+    query = f"""
+        SELECT
+            b.id,
+            b.title,
+            b.author,
+            b.publisher,
+            b.year,
+            b.isbn,
+            b.summary,
+            GROUP_CONCAT(c.name SEPARATOR ', ') AS categories
+        FROM books b
+        LEFT JOIN bookcategories bc
+            ON b.id = bc.bookId
+        LEFT JOIN categories c
+            ON bc.categoryId = c.id
+        WHERE b.id IN ({placeholders})
+        GROUP BY
+            b.id,
+            b.title,
+            b.author,
+            b.publisher,
+            b.year,
+            b.isbn,
+            b.summary
+    """
+
+    try:
+        cursor.execute(query, tuple(book_ids))
+        books = cursor.fetchall()
+        return books
+
+    finally:
+        cursor.close()
+        connection.close()

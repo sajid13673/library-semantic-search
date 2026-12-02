@@ -1,6 +1,7 @@
 import json
 import faiss
 from sentence_transformers import SentenceTransformer
+from fetch_books import fetch_books_by_ids
 
 MODEL_NAME = "sentence-transformers/all-MiniLM-L6-v2"
 
@@ -24,14 +25,12 @@ class SemanticSearch:
 
     def search(self, query, top_k=5):
 
-        # Convert user query into an embedding.
         query_embedding = self.model.encode(
             [query],
             convert_to_numpy=True,
             normalize_embeddings=True
         )
 
-        # Search FAISS.
         scores, indices = self.index.search(
             query_embedding,
             top_k
@@ -49,7 +48,28 @@ class SemanticSearch:
                 "similarity_score": float(score)
             })
 
-        return results
+        book_ids = [result["book_id"] for result in results]
+
+        books = fetch_books_by_ids(book_ids)
+
+        # Create a lookup dictionary.
+        books_by_id = {
+            book["id"]: book
+            for book in books
+        }
+
+        # Preserve FAISS ranking.
+        final_results = []
+
+        for result in results:
+
+            book = books_by_id.get(result["book_id"])
+
+            if book:
+                book["similarity_score"] = result["similarity_score"]
+                final_results.append(book)
+
+        return final_results
 
 
 if __name__ == "__main__":
@@ -67,8 +87,10 @@ if __name__ == "__main__":
 
         print("\nSearch results:")
 
-        for result in results:
-            print(
-                f"Book ID: {result['book_id']} | "
-                f"Similarity: {result['similarity_score']:.4f}"
-            )
+        for book in results:
+            print("\n-------------------------")
+            print("ID:", book["id"])
+            print("Title:", book["title"])
+            print("Author:", book["author"])
+            print("Categories:", book["categories"])
+            print("Similarity:", round(book["similarity_score"], 4))

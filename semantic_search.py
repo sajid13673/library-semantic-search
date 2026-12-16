@@ -1,11 +1,9 @@
-import json
 import faiss
 from sentence_transformers import SentenceTransformer
 
 MODEL_NAME = "sentence-transformers/all-MiniLM-L6-v2"
 
 INDEX_PATH = "data/books.index"
-MAPPING_PATH = "data/book_mapping.json"
 
 
 class SemanticSearch:
@@ -16,9 +14,6 @@ class SemanticSearch:
         self.model = SentenceTransformer(MODEL_NAME)
 
         self.index = faiss.read_index(INDEX_PATH)
-
-        with open(MAPPING_PATH, "r") as file:
-            self.book_mapping = json.load(file)
 
         print("Semantic search engine ready!")
 
@@ -32,20 +27,20 @@ class SemanticSearch:
         )
 
         # Search FAISS.
-        scores, indices = self.index.search(
+        scores, book_ids = self.index.search(
             query_embedding,
             top_k
         )
 
         results = []
 
-        for score, index_position in zip(scores[0], indices[0]):
+        for score, book_id in zip(scores[0], book_ids[0]):
 
-            if index_position == -1:
+            if book_id == -1:
                 continue
 
             results.append({
-                "book_id": self.book_mapping[index_position],
+                "book_id": int(book_id),
                 "similarity_score": float(score)
             })
 

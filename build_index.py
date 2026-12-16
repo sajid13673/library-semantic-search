@@ -5,6 +5,7 @@ from sentence_transformers import SentenceTransformer
 
 from fetch_books import fetch_books
 from book_processor import prepare_book_text
+import numpy as np
 
 
 MODEL_NAME = "sentence-transformers/all-MiniLM-L6-v2"
@@ -45,10 +46,19 @@ def build_index():
 
     # Create FAISS index using inner product.
     dimension = embeddings.shape[1]
-    index = faiss.IndexFlatIP(dimension)
 
-    # Add embeddings to the index.
-    index.add(embeddings)
+    # Create FAISS index with direct MySQL book ID mapping.
+    base_index = faiss.IndexFlatIP(dimension)
+    index = faiss.IndexIDMap2(base_index)
+
+    # Extract MySQL book IDs.
+    book_ids = np.array(
+        [book["id"] for book in books],
+        dtype=np.int64
+    )
+
+    # Add embeddings with their corresponding book IDs.
+    index.add_with_ids(embeddings, book_ids)
 
     # Save index.
     faiss.write_index(index, INDEX_PATH)

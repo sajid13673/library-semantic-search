@@ -1,6 +1,12 @@
 import faiss
 from sentence_transformers import SentenceTransformer
 
+import os
+import numpy as np
+
+from fetch_books import fetch_book_by_id
+from book_processor import prepare_book_text
+
 MODEL_NAME = "sentence-transformers/all-MiniLM-L6-v2"
 
 INDEX_PATH = "data/books.index"
@@ -45,11 +51,94 @@ class SemanticSearch:
             })
 
         return results
+    
+    def generate_embedding(self, book):
+        book_text = prepare_book_text(book)
+
+        embedding = self.model.encode(
+            [book_text],
+            convert_to_numpy=True,
+            normalize_embeddings=True
+        )
+
+        return embedding
+
+    def save_index(self):
+        os.makedirs(os.path.dirname(INDEX_PATH), exist_ok=True)
+        faiss.write_index(self.index, INDEX_PATH)
+
+    def add_book(self, book_id):
+
+        book = fetch_book_by_id(book_id)
+
+        if not book:
+            print(f"Book {book_id} not found.")
+            return False
+
+        existing_ids = faiss.vector_to_array(self.index.id_map)
+
+        if book_id in existing_ids:
+            return self.update_book(book_id)
+
+        embedding = self.generate_embedding(book)
+
+        self.index.add_with_ids(
+            embedding,
+            np.array([book_id], dtype=np.int64)
+        )
+
+        self.save_index()
+
+        return True
+
+
+    def update_book(self, book_id):
+
+        book = fetch_book_by_id(book_id)
+
+        if not book:
+            print(f"Book {book_id} not found.")
+            return False
+
+        # Remove the old embedding if it exists.
+        self.index.remove_ids(
+            np.array([book_id], dtype=np.int64)
+        )
+
+        embedding = self.generate_embedding(book)
+
+        self.index.add_with_ids(
+            embedding,
+            np.array([book_id], dtype=np.int64)
+        )
+
+        self.save_index()
+
+        return True
+
+
+    def delete_book(self, book_id):
+
+        removed = self.index.remove_ids(
+            np.array([book_id], dtype=np.int64)
+        )
+
+        if removed == 0:
+            print(f"Book {book_id} does not exist in the index.")
+            return False
+
+        self.save_index()
+
+        return True
 
 
 if __name__ == "__main__":
 
     search_engine = SemanticSearch()
+
+    print("Adding:", search_engine.add_book(32))
+    print("Updating:", search_engine.update_book(32))
+    print("Deleting:", search_engine.delete_book(32))
 
     while True:
 
@@ -67,3 +156,6 @@ if __name__ == "__main__":
                 f"Book ID: {result['book_id']} | "
                 f"Similarity: {result['similarity_score']:.4f}"
             )
+
+
+

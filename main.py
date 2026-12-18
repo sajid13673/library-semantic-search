@@ -45,3 +45,82 @@ def search_books(request: SearchRequest):
             status_code=500,
             detail="An error occurred while searching books"
         )
+
+@app.post("/books/{book_id}/index")
+def add_book_to_index(book_id: int):
+
+    try:
+        success = search_engine.add_book(book_id)
+
+        if not success:
+            raise HTTPException(
+                status_code=404,
+                detail=f"Book with ID {book_id} not found"
+            )
+
+        return {
+            "message": "Book successfully added to search index",
+            "book_id": book_id
+        }
+
+    except HTTPException:
+        raise
+
+    except Exception:
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to add book to search index"
+        )
+
+@app.put("/books/{book_id}/index")
+def update_book_in_index(book_id: int):
+
+    try:
+        success = search_engine.update_book(book_id)
+
+        if not success:
+            raise HTTPException(
+                status_code=404,
+                detail=f"Book with ID {book_id} not found"
+            )
+
+        return {
+            "message": "Book index successfully updated",
+            "book_id": book_id
+        }
+
+    except HTTPException:
+        raise
+
+    except Exception:
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to update book index"
+        )
+
+@app.delete("/books/{book_id}/index")
+def delete_book_from_index(book_id: int):
+
+    try:
+        success = search_engine.delete_book(book_id)
+
+        if not success:
+            raise HTTPException(
+                status_code=404,
+                detail=f"Book with ID {book_id} not found in index"
+            )
+
+        return {
+            "message": "Book successfully removed from search index",
+            "book_id": book_id
+        }
+
+    except HTTPException:
+        raise
+
+    except Exception:
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to remove book from search index"
+        )
+

@@ -72,8 +72,8 @@ class SemanticSearch:
         book = fetch_book_by_id(book_id)
 
         if not book:
-            print(f"Book {book_id} not found.")
-            return False
+            print(f"Book {book_id} not found. Removing from index.")
+            return self.delete_book(book_id)
 
         existing_ids = faiss.vector_to_array(self.index.id_map)
 
@@ -97,15 +97,17 @@ class SemanticSearch:
         book = fetch_book_by_id(book_id)
 
         if not book:
-            print(f"Book {book_id} not found.")
-            return False
-
-        # Remove the old embedding if it exists.
-        self.index.remove_ids(
-            np.array([book_id], dtype=np.int64)
-        )
+            print(f"Book {book_id} not found. Removing from index.")
+            return self.delete_book(book_id)
 
         embedding = self.generate_embedding(book)
+
+        existing_ids = faiss.vector_to_array(self.index.id_map)
+
+        if book_id in existing_ids:
+            self.index.remove_ids(
+                np.array([book_id], dtype=np.int64)
+            )
 
         self.index.add_with_ids(
             embedding,
@@ -125,7 +127,7 @@ class SemanticSearch:
 
         if removed == 0:
             print(f"Book {book_id} does not exist in the index.")
-            return False
+            return True
 
         self.save_index()
 

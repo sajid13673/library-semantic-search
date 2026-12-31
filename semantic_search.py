@@ -1,11 +1,15 @@
-import json
 import faiss
 from sentence_transformers import SentenceTransformer
+
+import os
+import numpy as np
+
+from fetch_books import fetch_book_by_id
+from book_processor import prepare_book_text
 
 MODEL_NAME = "sentence-transformers/all-MiniLM-L6-v2"
 
 INDEX_PATH = "data/books.index"
-MAPPING_PATH = "data/book_mapping.json"
 
 
 class SemanticSearch:
@@ -16,9 +20,6 @@ class SemanticSearch:
         self.model = SentenceTransformer(MODEL_NAME)
 
         self.index = faiss.read_index(INDEX_PATH)
-
-        with open(MAPPING_PATH, "r") as file:
-            self.book_mapping = json.load(file)
 
         print("Semantic search engine ready!")
 
@@ -32,29 +33,114 @@ class SemanticSearch:
         )
 
         # Search FAISS.
-        scores, indices = self.index.search(
+        scores, book_ids = self.index.search(
             query_embedding,
             top_k
         )
 
         results = []
 
-        for score, index_position in zip(scores[0], indices[0]):
+        for score, book_id in zip(scores[0], book_ids[0]):
 
-            if index_position == -1:
+            if book_id == -1:
                 continue
 
             results.append({
-                "book_id": self.book_mapping[index_position],
+                "book_id": int(book_id),
                 "similarity_score": float(score)
             })
 
         return results
+    
+    def generate_embedding(self, book):
+        book_text = prepare_book_text(book)
+
+        embedding = self.model.encode(
+            [book_text],
+            convert_to_numpy=True,
+            normalize_embeddings=True
+        )
+
+        return embedding
+
+    def save_index(self):
+        os.makedirs(os.path.dirname(INDEX_PATH), exist_ok=True)
+        faiss.write_index(self.index, INDEX_PATH)
+
+    def add_book(self, book_id):
+
+        book = fetch_book_by_id(book_id)
+
+        if not book:
+            print(f"Book {book_id} not found. Removing from index.")
+            return self.delete_book(book_id)
+
+        existing_ids = faiss.vector_to_array(self.index.id_map)
+
+        if book_id in existing_ids:
+            return self.update_book(book_id)
+
+        embedding = self.generate_embedding(book)
+
+        self.index.add_with_ids(
+            embedding,
+            np.array([book_id], dtype=np.int64)
+        )
+
+        self.save_index()
+
+        return True
+
+
+    def update_book(self, book_id):
+
+        book = fetch_book_by_id(book_id)
+
+        if not book:
+            print(f"Book {book_id} not found. Removing from index.")
+            return self.delete_book(book_id)
+
+        embedding = self.generate_embedding(book)
+
+        existing_ids = faiss.vector_to_array(self.index.id_map)
+
+        if book_id in existing_ids:
+            self.index.remove_ids(
+                np.array([book_id], dtype=np.int64)
+            )
+
+        self.index.add_with_ids(
+            embedding,
+            np.array([book_id], dtype=np.int64)
+        )
+
+        self.save_index()
+
+        return True
+
+
+    def delete_book(self, book_id):
+
+        removed = self.index.remove_ids(
+            np.array([book_id], dtype=np.int64)
+        )
+
+        if removed == 0:
+            print(f"Book {book_id} does not exist in the index.")
+            return True
+
+        self.save_index()
+
+        return True
 
 
 if __name__ == "__main__":
 
     search_engine = SemanticSearch()
+
+    print("Adding:", search_engine.add_book(32))
+    print("Updating:", search_engine.update_book(32))
+    print("Deleting:", search_engine.delete_book(32))
 
     while True:
 
@@ -72,3 +158,6 @@ if __name__ == "__main__":
                 f"Book ID: {result['book_id']} | "
                 f"Similarity: {result['similarity_score']:.4f}"
             )
+
+
+

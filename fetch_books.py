@@ -96,3 +96,11 @@ def fetch_books_by_ids(book_ids):
     finally:
         cursor.close()
         connection.close()
+
+def fetch_book_by_id(book_id):
+    books = fetch_books_by_ids([book_id])
+
+    if not books:
+        return None
+
+    return books[0]
